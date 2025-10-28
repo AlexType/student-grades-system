@@ -1,103 +1,108 @@
 <?php
-require_once __DIR__ . '/../includes/auth_functions.php';
-require_once __DIR__ . '/../includes/admin_functions.php';
-require_once __DIR__ . '/../includes/general_functions.php';
+require_once __DIR__ . '/../includes/session.php';
 
-requireRole('admin');
-
-// Обработка изменения роли
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_role'])) {
-    $user_id = sanitizeInput($_POST['user_id']);
-    $new_role = sanitizeInput($_POST['role']);
-    
-    $result = updateUserRole($user_id, $new_role);
-    if ($result['success']) {
-        setFlashMessage('success', 'Роль обновлена');
-    } else {
-        setFlashMessage('error', $result['message']);
-    }
-    redirect('users_manage.php');
+if (!hasAccess(['admin'])) {
+    header('Location: ../login.php');
+    exit;
 }
 
-$users = getAllUsers();
+require_once __DIR__ . '/../config/database.php';
+
+$pdo = getConnection();
+$users = [];
+
+// Получение списка пользователей
+$stmt = $pdo->query("SELECT id, login, email, role, created_at, last_login FROM users ORDER BY created_at DESC");
+$users = $stmt->fetchAll();
 
 $pageTitle = 'Управление пользователями';
-require_once __DIR__ . '/../includes/header.php';
+include __DIR__ . '/../includes/header.php';
+
+// Обработка сообщений
+$successMessage = '';
+$errorMessage = '';
+if (isset($_GET['success'])) {
+    $successMessage = '<div class="alert alert-success alert-dismissible fade show" role="alert">Пользователь успешно удален<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+}
+if (isset($_GET['error'])) {
+    $errorMessage = '<div class="alert alert-danger alert-dismissible fade show" role="alert">Ошибка при удалении<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+}
 ?>
 
-<div class="row">
-    <div class="col-12">
-        <h2><i class="bi bi-person-gear"></i> Управление пользователями</h2>
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="h2"><i class="bi bi-people"></i> Управление пользователями</h1>
+            <hr>
+        </div>
     </div>
-</div>
-
-<div class="row mt-3">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-list"></i> Пользователи системы</h5>
-            </div>
-            <div class="card-body">
-                <?php if (empty($users)): ?>
-                    <div class="empty-state">
-                        <i class="bi bi-people"></i>
-                        <p>Нет пользователей</p>
-                    </div>
-                <?php else: ?>
-                    <div class="table-responsive">
-                        <table class="table table-hover">
-                            <thead>
-                                <tr>
-                                    <th>ID</th>
-                                    <th>Логин</th>
-                                    <th>Email</th>
-                                    <th>Роль</th>
-                                    <th>Регистрация</th>
-                                    <th>Последний вход</th>
-                                    <th>Действия</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($users as $user): ?>
-                                    <tr>
-                                        <td><?php echo $user['id']; ?></td>
-                                        <td><?php echo htmlspecialchars($user['login']); ?></td>
-                                        <td><?php echo htmlspecialchars($user['email']); ?></td>
-                                        <td>
-                                            <?php 
-                                            $roles = [
-                                                'admin' => '<span class="badge bg-danger">Администратор</span>',
-                                                'teacher' => '<span class="badge bg-info">Преподаватель</span>',
-                                                'student' => '<span class="badge bg-success">Студент</span>'
-                                            ];
-                                            echo $roles[$user['role']] ?? $user['role'];
-                                            ?>
-                                        </td>
-                                        <td><?php echo formatDate($user['created_at']); ?></td>
-                                        <td><?php echo $user['last_login'] ? formatDateTime($user['last_login']) : '-' ; ?></td>
-                                        <td>
-                                            <form method="POST" class="d-inline">
-                                                <input type="hidden" name="user_id" value="<?php echo $user['id']; ?>">
-                                                <select name="role" class="form-select form-select-sm d-inline-block" style="width: auto;">
-                                                    <option value="student" <?php echo $user['role'] == 'student' ? 'selected' : ''; ?>>Студент</option>
-                                                    <option value="teacher" <?php echo $user['role'] == 'teacher' ? 'selected' : ''; ?>>Преподаватель</option>
-                                                    <option value="admin" <?php echo $user['role'] == 'admin' ? 'selected' : ''; ?>>Администратор</option>
-                                                </select>
-                                                <button type="submit" name="change_role" class="btn btn-sm btn-primary">
-                                                    <i class="bi bi-check"></i> Изменить
-                                                </button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                <?php endif; ?>
+    
+    <?php echo $successMessage . $errorMessage; ?>
+    
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Список пользователей</h5>
+            <a href="user_add.php" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Добавить пользователя
+            </a>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Логин</th>
+                            <th>Email</th>
+                            <th>Роль</th>
+                            <th>Дата регистрации</th>
+                            <th>Последний вход</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($users as $user): ?>
+                        <tr>
+                            <td><?php echo $user['id']; ?></td>
+                            <td><?php echo htmlspecialchars($user['login']); ?></td>
+                            <td><?php echo htmlspecialchars($user['email']); ?></td>
+                            <td>
+                                <?php
+                                $roleColors = [
+                                    'admin' => 'danger',
+                                    'teacher' => 'info',
+                                    'student' => 'success'
+                                ];
+                                $roleLabels = [
+                                    'admin' => 'Администратор',
+                                    'teacher' => 'Преподаватель',
+                                    'student' => 'Студент'
+                                ];
+                                $color = $roleColors[$user['role']] ?? 'secondary';
+                                $label = $roleLabels[$user['role']] ?? $user['role'];
+                                ?>
+                                <span class="badge bg-<?php echo $color; ?>"><?php echo $label; ?></span>
+                            </td>
+                            <td><?php echo date('d.m.Y', strtotime($user['created_at'])); ?></td>
+                            <td><?php echo $user['last_login'] ? date('d.m.Y H:i', strtotime($user['last_login'])) : 'Никогда'; ?></td>
+                            <td>
+                                <a href="user_edit.php?id=<?php echo $user['id']; ?>" class="btn btn-sm btn-outline-primary btn-action">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <form method="POST" action="user_delete.php" style="display:inline;" onsubmit="return confirm('Вы уверены, что хотите удалить этого пользователя?');">
+                                    <input type="hidden" name="id" value="<?php echo $user['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-action">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
 
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
-
+<?php include __DIR__ . '/../includes/footer.php'; ?>

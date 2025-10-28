@@ -1,92 +1,83 @@
 <?php
-require_once __DIR__ . '/../includes/auth_functions.php';
-require_once __DIR__ . '/../includes/admin_functions.php';
-require_once __DIR__ . '/../includes/general_functions.php';
+require_once __DIR__ . '/../includes/session.php';
 
-requireRole('admin');
+if (!hasAccess(['admin'])) {
+    header('Location: ../login.php');
+    exit;
+}
 
-$error = '';
-$success = '';
+require_once __DIR__ . '/../config/database.php';
+
+$message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = sanitizeInput($_POST['name'] ?? '');
-    $course = (int)($_POST['course'] ?? 0);
-    $faculty = sanitizeInput($_POST['faculty'] ?? '');
+    $name = trim($_POST['name'] ?? '');
+    $course = intval($_POST['course'] ?? 0);
+    $faculty = trim($_POST['faculty'] ?? '');
     
-    if (empty($name) || empty($faculty) || $course < 1 || $course > 6) {
-        $error = 'Необходимо заполнить все поля. Курс должен быть от 1 до 6';
+    if (empty($name) || $course <= 0 || empty($faculty)) {
+        $message = '<div class="alert alert-danger">Заполните все поля</div>';
     } else {
-        $result = addGroup($name, $course, $faculty);
-        
-        if ($result['success']) {
-            setFlashMessage('success', 'Группа добавлена успешно');
-            redirect('groups_manage.php');
-        } else {
-            $error = $result['message'];
+        $pdo = getConnection();
+        try {
+            $stmt = $pdo->prepare("INSERT INTO groups (name, course, faculty) VALUES (?, ?, ?)");
+            $stmt->execute([$name, $course, $faculty]);
+            $message = '<div class="alert alert-success">Группа добавлена успешно</div>';
+            // Очистка формы
+            $_POST = [];
+        } catch (PDOException $e) {
+            $message = '<div class="alert alert-danger">Ошибка: ' . $e->getMessage() . '</div>';
         }
     }
 }
 
 $pageTitle = 'Добавление группы';
-
-// Определяем базовый путь
-$basePath = '/student-grades-system';
-
-require_once __DIR__ . '/../includes/header.php';
+include __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="row">
-    <div class="col-md-8 mx-auto">
-        <div class="card">
-            <div class="card-header">
-                <h3><i class="bi bi-plus-circle"></i> Добавление группы</h3>
-            </div>
-            <div class="card-body">
-                <?php if ($error): ?>
-                    <div class="alert alert-danger">
-                        <i class="bi bi-exclamation-circle"></i> <?php echo $error; ?>
-                    </div>
-                <?php endif; ?>
-                
-                <form method="POST" action="">
-                    <div class="mb-3">
-                        <label for="name" class="form-label">Название группы *</label>
-                        <input type="text" class="form-control" id="name" name="name" 
-                               placeholder="Например: ИСП-21-1" required>
-                    </div>
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="h2"><i class="bi bi-plus-circle"></i> Добавление группы</h1>
+            <hr>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Новая группа</h5>
+                </div>
+                <div class="card-body">
+                    <?php echo $message; ?>
                     
-                    <div class="mb-3">
-                        <label for="course" class="form-label">Курс *</label>
-                        <select class="form-control" id="course" name="course" required>
-                            <option value="">Выберите курс</option>
-                            <option value="1">1 курс</option>
-                            <option value="2">2 курс</option>
-                            <option value="3">3 курс</option>
-                            <option value="4">4 курс</option>
-                            <option value="5">5 курс</option>
-                            <option value="6">6 курс</option>
-                        </select>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="faculty" class="form-label">Факультет *</label>
-                        <input type="text" class="form-control" id="faculty" name="faculty" 
-                               placeholder="Например: Информационные системы и программирование" required>
-                    </div>
-                    
-                    <div class="d-flex justify-content-between">
-                        <a href="groups_manage.php" class="btn btn-secondary">
-                            <i class="bi bi-arrow-left"></i> Отмена
-                        </a>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-check-circle"></i> Добавить группу
-                        </button>
-                    </div>
-                </form>
+                    <form method="POST" class="needs-validation" novalidate>
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Название группы *</label>
+                            <input type="text" class="form-control" id="name" name="name" required
+                                   placeholder="ИСП-21-1" value="<?php echo htmlspecialchars($_POST['name'] ?? ''); ?>">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="course" class="form-label">Курс *</label>
+                            <input type="number" class="form-control" id="course" name="course" 
+                                   min="1" max="6" required value="<?php echo htmlspecialchars($_POST['course'] ?? ''); ?>">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="faculty" class="form-label">Факультет *</label>
+                            <input type="text" class="form-control" id="faculty" name="faculty" required
+                                   value="<?php echo htmlspecialchars($_POST['faculty'] ?? ''); ?>">
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary">Добавить</button>
+                        <a href="groups_manage.php" class="btn btn-secondary">Отмена</a>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
-
+<?php include __DIR__ . '/../includes/footer.php'; ?>

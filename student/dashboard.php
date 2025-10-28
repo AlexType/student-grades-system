@@ -1,68 +1,143 @@
 <?php
-require_once __DIR__ . '/../includes/auth_functions.php';
-require_once __DIR__ . '/../includes/student_functions.php';
+require_once __DIR__ . '/../includes/session.php';
 
-requireRole('student');
+if (!hasAccess(['student'])) {
+    header('Location: ../login.php');
+    exit;
+}
 
-$user = getCurrentUser();
-$student = getStudentInfo($user['id']);
-$average = calculateAverageGrade($student['id']);
-$attendanceStats = getAttendanceStats($student['id']);
-$lastGrades = getLastGrades($student['id'], 5);
+require_once __DIR__ . '/../config/database.php';
+
+$pdo = getConnection();
+$userId = getUserId();
+
+// Получение информации о студенте
+$stmt = $pdo->prepare("
+    SELECT s.*, g.name as group_name, u.email
+    FROM students s
+    LEFT JOIN groups g ON s.group_id = g.id
+    LEFT JOIN users u ON s.user_id = u.id
+    WHERE s.user_id = ?
+");
+$stmt->execute([$userId]);
+$student = $stmt->fetch();
+
+if (!$student) {
+    header('Location: ../logout.php');
+    exit;
+}
+
+// Получение средней статистики
+$stmt = $pdo->prepare("
+    SELECT AVG(grade) as avg_grade, COUNT(*) as total_grades
+    FROM grades
+    WHERE student_id = ?
+");
+$stmt->execute([$student['id']]);
+$stats = $stmt->fetch();
+
+// Получение последних оценок
+$stmt = $pdo->prepare("
+    SELECT g.*, s.name as subject_name, sem.name as semester_name
+    FROM grades g
+    LEFT JOIN subjects s ON g.subject_id = s.id
+    LEFT JOIN semesters sem ON g.semester_id = sem.id
+    WHERE g.student_id = ?
+    ORDER BY g.date DESC
+    LIMIT 5
+");
+$stmt->execute([$student['id']]);
+$recentGrades = $stmt->fetchAll();
 
 $pageTitle = 'Панель студента';
-require_once __DIR__ . '/../includes/header.php';
+include __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="row">
-    <div class="col-12">
-        <div class="dashboard-welcome">
-            <h2><i class="bi bi-person-circle"></i> Добро пожаловать, <?php echo htmlspecialchars($student['first_name']); ?>!</h2>
-            <p class="mb-0">Ваша группа: <strong><?php echo htmlspecialchars($student['group_name']); ?></strong></p>
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="h2"><i class="bi bi-person-circle"></i> Моя панель</h1>
+            <hr>
         </div>
     </div>
-</div>
-
-<div class="row">
-    <div class="col-md-3">
-        <div class="stats-card">
-            <div class="stats-number"><?php echo $average; ?></div>
-            <div class="stats-label">Средний балл</div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="stats-card">
-            <div class="stats-number"><?php echo $attendanceStats['percent']; ?>%</div>
-            <div class="stats-label">Посещаемость</div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="stats-card">
-            <div class="stats-number"><?php echo $attendanceStats['total']; ?></div>
-            <div class="stats-label">Всего занятий</div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="stats-card">
-            <div class="stats-number"><?php echo $attendanceStats['absent']; ?></div>
-            <div class="stats-label">Пропусков</div>
-        </div>
-    </div>
-</div>
-
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-clock-history"></i> Последние оценки</h5>
-            </div>
-            <div class="card-body">
-                <?php if (empty($lastGrades)): ?>
-                    <div class="empty-state">
-                        <i class="bi bi-journal"></i>
-                        <p>Нет оценок</p>
+    
+    <!-- Информация о студенте -->
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-person-badge"></i> Личная информация</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Фамилия:</strong> <?php echo htmlspecialchars($student['last_name']); ?></p>
+                            <p><strong>Имя:</strong> <?php echo htmlspecialchars($student['first_name']); ?></p>
+                            <?php if ($student['middle_name']): ?>
+                            <p><strong>Отчество:</strong> <?php echo htmlspecialchars($student['middle_name']); ?></p>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Номер зачетной книжки:</strong> <code><?php echo htmlspecialchars($student['student_number']); ?></code></p>
+                            <p><strong>Группа:</strong> <?php echo htmlspecialchars($student['group_name']); ?></p>
+                            <p><strong>Год поступления:</strong> <?php echo $student['enrollment_year']; ?></p>
+                        </div>
                     </div>
-                <?php else: ?>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-4">
+            <div class="card card-stat">
+                <div class="card-body text-center">
+                    <div class="stat-number"><?php echo $stats['avg_grade'] ? number_format($stats['avg_grade'], 2) : 'Нет данных'; ?></div>
+                    <div class="stat-label">Средний балл</div>
+                    <hr>
+                    <div class="stat-label">Всего оценок: <?php echo $stats['total_grades']; ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Б grooming реакции -->
+    <div class="row mb-4">
+        <div class="col-md-4 mb-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-journal-text" style="font-size: 3rem; color: #667eea;"></i>
+                    <h5>Мои оценки</h5>
+                    <a href="my_grades.php" class="btn btn-primary">Открыть</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-graph-up" style="font-size: 3rem; color: #667eea;"></i>
+                    <h5>Статистика</h5>
+                    <a href="my_stats.php" class="btn btn-primary">Открыть</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-calendar-check" style="font-size: 3rem; color: #667eea;"></i>
+                    <h5>Посещаемость</h5>
+                    <a href="my_attendance.php" class="btn btn-primary">Открыть</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Последние оценки -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> Последние оценки</h5>
+                </div>
+                <div class="card-body">
                     <div class="table-responsive">
                         <table class="table table-hover">
                             <thead>
@@ -70,41 +145,55 @@ require_once __DIR__ . '/../includes/header.php';
                                     <th>Предмет</th>
                                     <th>Оценка</th>
                                     <th>Тип</th>
+                                    <th>Семестр</th>
                                     <th>Дата</th>
+                                    <th>Комментарий</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($lastGrades as $grade): ?>
+                                <?php if ($recentGrades): ?>
+                                    <?php foreach ($recentGrades as $grade): ?>
                                     <tr>
                                         <td><?php echo htmlspecialchars($grade['subject_name']); ?></td>
                                         <td>
                                             <?php 
-                                            $gradeValue = $grade['grade'];
-                                            $class = '';
-                                            if ($gradeValue >= 4.5) $class = 'grade-excellent';
-                                            elseif ($gradeValue >= 3.5) $class = 'grade-good';
-                                            elseif ($gradeValue >= 3.0) $class = 'grade-satisfactory';
-                                            else $class = 'grade-unsatisfactory';
+                                            $class = 'grade-excellent';
+                                            if ($grade['grade'] < 5) $class = 'grade-good';
+                                            if ($grade['grade'] < 4) $class = 'grade-satisfactory';
+                                            if ($grade['grade'] < 3) $class = 'grade-poor';
                                             ?>
-                                            <span class="<?php echo $class; ?>"><?php echo $gradeValue; ?></span>
+                                            <span class="<?php echo $class; ?>">
+                                                <?php echo $grade['grade']; ?>
+                                            </span>
                                         </td>
                                         <td>
-                                            <?php 
-                                            $types = ['exam' => 'Экзамен', 'test' => 'Зачет', 'coursework' => 'Курсовая', 'practice' => 'Практика'];
-                                            echo $types[$grade['type']] ?? $grade['type'];
+                                            <?php
+                                            $typeLabels = [
+                                                'exam' => 'Экзамен',
+                                                'test' => 'Зачет',
+                                                'coursework' => 'Курсовая',
+                                                'practice' => 'Практика'
+                                            ];
+                                            echo $typeLabels[$grade['type']] ?? $grade['type'];
                                             ?>
                                         </td>
-                                        <td><?php echo formatDate($grade['date']); ?></td>
+                                        <td><?php echo htmlspecialchars($grade['semester_name']); ?></td>
+                                        <td><?php echo date('d.m.Y', strtotime($grade['date'])); ?></td>
+                                        <td><?php echo htmlspecialchars($grade['teacher_comment'] ?? ''); ?></td>
                                     </tr>
-                                <?php endforeach; ?>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="6" class="text-center">Нет оценок</td>
+                                    </tr>
+                                <?php endif; ?>
                             </tbody>
                         </table>
                     </div>
-                <?php endif; ?>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
-
+<?php include __DIR__ . '/../includes/footer.php'; ?>

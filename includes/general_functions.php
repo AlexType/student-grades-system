@@ -1,93 +1,8 @@
 <?php
-/**
- * Общие вспомогательные функции
- */
+// Общие функции системы
 
 /**
- * Очистка входных данных от HTML тегов и спец. символов
- * @param string $data - входные данные
- * @return string - очищенные данные
- */
-function sanitizeInput($data) {
-    $data = trim($data);
-    $data = stripslashes($data);
-    $data = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-    return $data;
-}
-
-/**
- * Валидация email
- * @param string $email - email для проверки
- * @return bool - true если валидный
- */
-function validateEmail($email) {
-    return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
-}
-
-/**
- * Валидация логина (латинские буквы, цифры, длина 3-20)
- * @param string $login - логин для проверки
- * @return bool - true если валидный
- */
-function validateLogin($login) {
-    return preg_match('/^[a-zA-Z0-9]{3,20}$/', $login) === 1;
-}
-
-/**
- * Форматирование даты для отображения
- * @param string $date - дата в формате Y-m-d или timestamp
- * @return string - отформатированная дата
- */
-function formatDate($date) {
-    $timestamp = is_numeric($date) ? $date : strtotime($date);
-    return date('d.m.Y', $timestamp);
-}
-
-/**
- * Форматирование даты и времени
- * @param string $datetime - дата и время
- * @return string - отформатированная дата и время
- */
-function formatDateTime($datetime) {
-    return date('d.m.Y H:i', strtotime($datetime));
-}
-
-/**
- * Редирект на указанный URL
- * @param string $url - URL для редиректа
- */
-function redirect($url) {
-    header("Location: " . $url);
-    exit();
-}
-
-/**
- * Получить значение из GET или POST запроса
- * @param string $key - ключ
- * @param mixed $default - значение по умолчанию
- * @return mixed - значение параметра
- */
-function getRequest($key, $default = null) {
-    if (isset($_GET[$key])) {
-        return sanitizeInput($_GET[$key]);
-    }
-    if (isset($_POST[$key])) {
-        return sanitizeInput($_POST[$key]);
-    }
-    return $default;
-}
-
-/**
- * Получить текущий URL
- * @return string - текущий URL
- */
-function getCurrentUrl() {
-    $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
-    return $protocol . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'];
-}
-
-/**
- * Запуск сессии если еще не запущена
+ * Запуск сессии, если она еще не запущена
  */
 function startSession() {
     if (session_status() === PHP_SESSION_NONE) {
@@ -96,64 +11,86 @@ function startSession() {
 }
 
 /**
- * Получить сообщение об ошибке или успехе
- * @param bool $clearAfterGet - очищать после получения
- * @return array|null - массив ['type' => 'success|error', 'message' => '']
+ * Перенаправление на указанную страницу
+ * @param string $url
  */
-function getFlashMessage($clearAfterGet = true) {
-    startSession();
-    
-    if (isset($_SESSION['flash_message'])) {
-        $message = $_SESSION['flash_message'];
-        if ($clearAfterGet) {
-            unset($_SESSION['flash_message']);
-        }
-        return $message;
-    }
-    
-    return null;
+function redirect($url) {
+    header("Location: $url");
+    exit;
 }
 
 /**
- * Установить сообщение об ошибке или успехе
- * @param string $type - тип сообщения (success, error, info, warning)
- * @param string $message - текст сообщения
+ * Получение значения из массива с безопасной обработкой
+ * @param array $array
+ * @param string $key
+ * @param mixed $default
+ * @return mixed
  */
-function setFlashMessage($type, $message) {
-    startSession();
-    $_SESSION['flash_message'] = [
-        'type' => $type,
-        'message' => $message
+function getValue($array, $key, $default = '') {
+    return isset($array[$key]) ? $array[$key] : $default;
+}
+
+/**
+ * Экранирование HTML-символов для безопасности
+ * @param string $string
+ * @return string
+ */
+function escape($string) {
+    return htmlspecialchars($string, ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Форматирование даты
+ * @param string $date
+ * @param string $format
+ * @return string
+ */
+function formatDate($date, $format = 'd.m.Y') {
+    return date($format, strtotime($date));
+}
+
+/**
+ * Получение текстового значения для типа оценки
+ * @param string $type
+ * @return string
+ */
+function getGradeTypeLabel($type) {
+    $labels = [
+        'exam' => 'Экзамен',
+        'test' => 'Зачет',
+        'coursework' => 'Курсовая работа',
+        'practice' => 'Практика'
     ];
+    return $labels[$type] ?? $type;
 }
 
 /**
- * Вывести сообщение об ошибке или успехе в HTML
+ * Получение класса CSS для оценки
+ * @param float $grade
+ * @return string
  */
-function displayFlashMessage() {
-    $flash = getFlashMessage();
-    if ($flash) {
-        $type = $flash['type'];
-        $message = htmlspecialchars($flash['message']);
-        
-        $alertClass = 'alert-success';
-        if ($type === 'error') $alertClass = 'alert-danger';
-        if ($type === 'warning') $alertClass = 'alert-warning';
-        if ($type === 'info') $alertClass = 'alert-info';
-        
-        echo "<div class='alert {$alertClass}' role='alert'>{$message}</div>";
-    }
+function getGradeClass($grade) {
+    if ($grade >= 5) return 'grade-excellent';
+    if ($grade >= 4) return 'grade-good';
+    if ($grade >= 3) return 'grade-satisfactory';
+    return 'grade-poor';
 }
 
 /**
- * Вычислить среднее значение из массива чисел
- * @param array $values - массив чисел
- * @return float - среднее значение
+ * Проверка валидации пароля
+ * @param string $password
+ * @return bool
  */
-function calculateAverage($values) {
-    if (empty($values)) {
-        return 0;
-    }
-    return round(array_sum($values) / count($values), 2);
+function isPasswordValid($password) {
+    return strlen($password) >= 6;
 }
 
+/**
+ * Генерация случайного токена
+ * @param int $length
+ * @return string
+ */
+function generateToken($length = 32) {
+    return bin2hex(random_bytes($length));
+}
+?>
