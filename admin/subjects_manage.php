@@ -10,6 +10,10 @@ $pdo = getDBConnection();
 $subjects = $pdo->query("SELECT * FROM subjects ORDER BY name")->fetchAll();
 
 $pageTitle = 'Управление предметами';
+
+// Определяем базовый путь
+$basePath = '/student-grades-system';
+
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
@@ -21,7 +25,7 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="row mt-3">
     <div class="col-12">
-        <a href="subject_add.php" class="btn btn-primary mb-3">
+        <a href="<?php echo $basePath; ?>/admin/subject_add.php" class="btn btn-primary mb-3">
             <i class="bi bi-plus-circle"></i> Добавить предмет
         </a>
     </div>
@@ -57,7 +61,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <td><code><?php echo htmlspecialchars($subject['code']); ?></code></td>
                                         <td><?php echo htmlspecialchars($subject['description']); ?></td>
                                         <td>
-                                            <a href="subject_edit.php?id=<?php echo $subject['id']; ?>" 
+                                            <a href="<?php echo $basePath; ?>/admin/subject_edit.php?id=<?php echo $subject['id']; ?>" 
                                                class="btn btn-sm btn-warning">
                                                 <i class="bi bi-pencil"></i> Редактировать
                                             </a>

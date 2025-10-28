@@ -7,6 +7,10 @@ requireRole('admin');
 $groups = getAllGroupsForAdmin();
 
 $pageTitle = 'Управление группами';
+
+// Определяем базовый путь
+$basePath = '/student-grades-system';
+
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
@@ -18,7 +22,7 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="row mt-3">
     <div class="col-12">
-        <a href="group_add.php" class="btn btn-primary mb-3">
+        <a href="<?php echo $basePath; ?>/admin/group_add.php" class="btn btn-primary mb-3">
             <i class="bi bi-plus-circle"></i> Добавить группу
         </a>
     </div>
